@@ -43,6 +43,16 @@ jobs:
           go build -o "$RUNNER_TEMP/vault-tls-guardian" .
           shellcheck integration/collect.sh
           /usr/bin/python3 -B integration/check.py "$RUNNER_TEMP/vault-tls-guardian"
+          python3 -B integration/qualify.py
+      - name: Qualify isolated Vault reload library
+        working-directory: tools/vault-tls-reload
+        env:
+          GOPROXY: "off"
+          GOTOOLCHAIN: local
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race -cover -timeout 120s ./...
 
   validate:
     runs-on: ubuntu-24.04

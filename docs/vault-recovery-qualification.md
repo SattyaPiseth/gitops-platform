@@ -41,3 +41,23 @@ generation in force. Missing evidence stays unqualified.
 The V3 observer has no access to backup locations or Vault storage APIs.
 No new independent destination or recovery receipt was supplied for this
 phase. Keep the two recovery reviews open regardless of TLS test results.
+
+## V4 and V5 independent receipt screening
+
+No new authenticated receipts or approved recovery objectives were available.
+The recovery owner can run this offline once per service with approved time
+limits in seconds. Use only independently authenticated, non-sensitive JSON
+metadata as input. Never pass a snapshot or credential.
+
+```sh
+python3 scripts/check_recovery_receipt.py etcd --rpo "$RPO" --rto "$RTO" --drill-age "$MAX_DRILL_AGE" < "$RECEIPT"
+```
+
+Repeat with vault-raft and that service's own receipt and limits. Supply
+service, generation (opaque string), source, verified, retain_until and
+drill_completed (UTC epoch seconds), restore_seconds (positive integer),
+and explicit booleans independent, encrypted, integrity_verified and
+isolated_restore_passed. The drill may cover an earlier generation.
+METADATA_PASS screens reported dates and results only. It cannot authenticate
+an assertion, verify bytes, prove custody or authorize a reload. Keep the
+underlying signed records and recovery drill evidence outside Git.

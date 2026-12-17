@@ -65,6 +65,10 @@ func fixtureAPI(t *testing.T, root, leaf *cert, rev int, scenario string) (*http
 	calls := new(atomic.Int32)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := calls.Add(1)
+		if scenario == "expired-token" && r.Header.Get("Authorization") == "Bearer expired-fixture" {
+			http.Error(w, "private-marker", 401)
+			return
+		}
 		if r.Method != "GET" || r.Header.Get("Authorization") != "Bearer fixture-only" {
 			t.Error("unexpected API operation")
 		}
@@ -177,6 +181,18 @@ func TestAutomatic(t *testing.T) {
 		t.Fatal(r)
 	}
 	before := read()
+	rotate := func(value string) {
+		check(t, os.WriteFile(token+".new", []byte(value), 0600))
+		check(t, os.Rename(token+".new", token))
+	}
+	rotate("expired-fixture")
+	if _, code := invoke(a, a, 1, "expired-token"); code != 2 || !bytes.Equal(before, read()) {
+		t.Fatal("expired credential accepted or state changed")
+	}
+	rotate("fixture-only")
+	if _, code := invoke(a, a, 1, ""); code != 0 {
+		t.Fatal("rotated credential rejected")
+	}
 	r, exit = invoke(b, a, 2, "")
 	if exit != 1 || r.Members[0].Comparison != "MISMATCH" || bytes.Equal(before, read()) {
 		t.Fatal(r)
