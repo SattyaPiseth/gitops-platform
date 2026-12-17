@@ -41,6 +41,10 @@ type member struct {
 	HTTP       int          `json:"http_status,omitempty"`
 }
 type report struct {
+	Verified     int64        `json:"last_verified"`
+	Revision     int64        `json:"revision"`
+	Identity     string       `json:"identity"`
+	Acquisition  string       `json:"acquisition"`
 	Schema       int          `json:"schema"`
 	Mode         string       `json:"mode"`
 	Timestamp    int64        `json:"checked_at"`
@@ -80,6 +84,25 @@ func readPEM(path string) ([]*x509.Certificate, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parsePEM(data)
+}
+
+func trust(path string) (*x509.CertPool, error) {
+	cas, err := readPEM(path)
+	if err != nil {
+		return nil, err
+	}
+	roots := x509.NewCertPool()
+	for _, c := range cas {
+		if !c.IsCA {
+			return nil, errors.New("invalid CA")
+		}
+		roots.AddCert(c)
+	}
+	return roots, nil
+}
+
+func parsePEM(data []byte) ([]*x509.Certificate, error) {
 	var out []*x509.Certificate
 	for len(bytes.TrimSpace(data)) > 0 {
 		data = bytes.TrimSpace(data)
@@ -210,7 +233,7 @@ func probe(ctx context.Context, m *member, roots *x509.CertPool, issued *certifi
 }
 
 func run(args []string, w io.Writer, dial dialFunc) (exit int) {
-	r := report{Schema: 1, Mode: "monitor", Timestamp: time.Now().Unix(), Status: unknown, IssuedStatus: unknown}
+	r := report{Acquisition: unknown, Identity: unknown, Schema: 2, Mode: "monitor", Timestamp: time.Now().Unix(), Status: unknown, IssuedStatus: unknown}
 	for _, name := range []string{"vault-0", "vault-1", "vault-2"} {
 		r.Members = append(r.Members, member{Name: name, TLS: unknown, Comparison: unknown, Mounted: unknown, Key: unknown, Health: unknown})
 	}
@@ -224,27 +247,48 @@ func run(args []string, w io.Writer, dial dialFunc) (exit int) {
 	ca := flags.String("ca", "", "approved CA bundle")
 	issued := flags.String("issued", "", "issued public leaf and optional intermediates")
 	limit := flags.Duration("timeout", 5*time.Second, "per-member deadline")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || *limit < 100*time.Millisecond || *limit > 10*time.Second || *ca == "" || *issued == "" {
+	var src source
+	flags.StringVar(&src.api, "api", "", "HTTPS Kubernetes origin")
+	flags.StringVar(&src.apiCA, "api-ca", "", "Kubernetes CA bundle")
+	flags.StringVar(&src.tokenFile, "token-file", "", "short-lived read-only bearer token file")
+	flags.StringVar(&src.state, "state", "", "private local state directory")
+	flags.StringVar(&src.podCIDR, "pod-cidr", "", "approved pod address range")
+	if flags.Parse(args) != nil || flags.NArg() != 0 || *limit < 100*time.Millisecond || *limit > 10*time.Second || *ca == "" ||
+		(*issued != "" && src != (source{})) || (*issued == "" && (src.api == "" || src.apiCA == "" || src.tokenFile == "" || src.state == "" || src.podCIDR == "")) {
 		r.Error = "INVALID_ARGUMENTS"
 		return 2
 	}
-	cas, err := readPEM(*ca)
+	overall, stop := context.WithTimeout(context.Background(), 45*time.Second)
+	defer stop()
+	roots, err := trust(*ca)
 	if err != nil {
 		r.Error = "INVALID_CA"
 		return 2
 	}
-	roots := x509.NewCertPool()
-	for _, c := range cas {
-		if !c.IsCA {
-			r.Error = "INVALID_CA"
+	var chain []*x509.Certificate
+	if *issued != "" {
+		r.Acquisition = "MANUAL"
+		chain, err = readPEM(*issued)
+		if err != nil || chain[0].IsCA {
+			r.Error = "INVALID_ISSUED"
 			return 2
 		}
-		roots.AddCert(c)
-	}
-	chain, err := readPEM(*issued)
-	if err != nil || chain[0].IsCA {
-		r.Error = "INVALID_ISSUED"
-		return 2
+	} else {
+		lock, err := lockDir(src.state)
+		if err != nil {
+			r.Error = "LOCK_OR_DIRECTORY"
+			return 2
+		}
+		defer lock.Close()
+		ctx, cancel := context.WithTimeout(overall, 15*time.Second)
+		var targets map[string]string
+		chain, targets, r.Error = src.acquire(ctx, &r, roots)
+		cancel()
+		if r.Error != "" {
+			return 2
+		}
+		dial = pinned(dial, targets)
+		r.Acquisition = ok
 	}
 	r.IssuedStatus = verifyIssued(chain, roots, r.Members)
 	var expected *certificate
@@ -256,7 +300,7 @@ func run(args []string, w io.Writer, dial dialFunc) (exit int) {
 	soon := false
 	for i := range r.Members {
 		m := &r.Members[i]
-		ctx, cancel := context.WithTimeout(context.Background(), *limit)
+		ctx, cancel := context.WithTimeout(overall, *limit)
 		probe(ctx, m, roots, expected, dial)
 		cancel()
 		if m.Health == "ACTIVE" {

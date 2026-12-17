@@ -25,3 +25,19 @@ Legacy HDD storage remains degraded. Stagger snapshot windows, avoid
 overlap with TLS work, qualify one bounded attempt at a time and stop on
 control-plane deterioration. Destination approval and explicit production
 authorization are still required. No VMware or SSD changes are implied.
+
+## V3 handoff
+
+Keep backup freshness separate from the TLS collector heartbeat. A fresh
+issuance timestamp says nothing about a recovery point. The backup owner
+should supply two independent destination-side receipts, one for etcd and
+one for Vault. For each require a generation identifier, source snapshot
+UTC time, destination verification UTC time, integrity result, independent
+storage confirmation, retention expiry and the latest isolated restore
+outcome. Check that verification follows acquisition and that the source
+time meets the approved RPO. A failed upload leaves the previous verified
+generation in force. Missing evidence stays unqualified.
+
+The V3 observer has no access to backup locations or Vault storage APIs.
+No new independent destination or recovery receipt was supplied for this
+phase. Keep the two recovery reviews open regardless of TLS test results.

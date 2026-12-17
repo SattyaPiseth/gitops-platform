@@ -1,0 +1,21 @@
+[Unit]
+Description=Read-only Vault TLS guardian and external Zabbix sender
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=vault-guardian
+Group=vault-guardian
+StateDirectory=vault-guardian
+StateDirectoryMode=0700
+Environment=STATE_DIR=/var/lib/vault-guardian
+EnvironmentFile=/etc/vault-guardian/observer.env
+ExecStart=/bin/bash /usr/local/libexec/vault-guardian/collect.sh
+TimeoutStartSec=70s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+UMask=0077

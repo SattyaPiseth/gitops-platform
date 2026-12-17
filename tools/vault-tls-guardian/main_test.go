@@ -46,6 +46,9 @@ func makeCert(t *testing.T, parent *cert, variant string) *cert {
 	now := time.Now()
 	tm := &x509.Certificate{SerialNumber: big.NewInt(42), Subject: pkix.Name{CommonName: variant}, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(90 * 24 * time.Hour), DNSNames: []string{dns("*")}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, KeyUsage: x509.KeyUsageDigitalSignature}
 	issuer, signer := tm, key
+	if variant == "api" {
+		tm.IPAddresses = []net.IP{net.ParseIP("127.0.0.1")}
+	}
 	if parent == nil || variant == "intermediate" {
 		tm.IsCA = true
 		tm.BasicConstraintsValid = true

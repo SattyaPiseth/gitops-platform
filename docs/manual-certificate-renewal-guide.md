@@ -104,8 +104,9 @@ and the caller's Kubernetes RBAC permissions.
 ## Verify public issuance and authorize exceptional renewal
 
 Use a separate operator workstation and an approved public CA bundle.
-Do not derive the trust anchor from the object under examination. The
-monitor itself never runs kubectl. The following read-only example targets
+Do not derive the trust anchor from the object under examination. The guardian
+[automatic collector](../tools/vault-tls-guardian/integration/README.md)
+reads the API directly. The following manual diagnostic targets
 the Vault Certificate and assumes Bash, jq and the observed numbered
 CertificateRequest names. Stop if naming, issuer or ownership differs.
 
@@ -169,7 +170,7 @@ continue serving the previous leaf after Kubernetes projects new files.
 2. A mismatch identifies a stale listener candidate. Allow bounded
    projection time. Require a separately approved local check of the
    mounted leaf, chain and matching key without exporting private material.
-   V2 reports both local checks as `UNKNOWN` and cannot authorize a reload.
+   The guardian reports both local checks as `UNKNOWN` and cannot authorize a reload.
 3. Stop on expired or untrusted TLS, uncertain identity, incomplete
    projection, changed issuer, sealed members, unstable API, leadership
    changes or degraded Raft. Escalate expired listeners through an
