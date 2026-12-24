@@ -31,6 +31,8 @@ configuration source.
 | [Traefik routing concepts](traefik-routing-core-concepts.md) | HTTP/TCP routing, TLS modes, `ServersTransport`, and selection guidance |
 | [Vault production bootstrap](vault-production-bootstrap.md) | Human-authorized initialization, unseal, policy/auth bootstrap, and validation |
 | [Vault Secrets Operator guide](vault-secrets-operator-production-guide.md) | Secret-delivery architecture and day-two operations |
+| [Vault TLS guardian](../tools/vault-tls-guardian/README.md) | Monitor-only checks, offline tests and Zabbix JSON contract |
+| [Vault and etcd recovery qualification](vault-recovery-qualification.md) | Separate backup evidence and recovery prerequisites for future reload work |
 | [Certificate renewal guide](manual-certificate-renewal-guide.md) | Exceptional manual renewal and certificate-chain verification |
 | [GitLab validation guide](gitlab/deployment-validation-guide.md) | Production acceptance and recovery tests, not declarative configuration |
 | [GitLab patch 19.2.7 readiness](gitlab/patch-19.2.7-readiness-runbook.md) | Approval gates, recovery evidence, patch rehearsal, maintenance and post-upgrade checks |

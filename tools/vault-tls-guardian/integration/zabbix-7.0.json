@@ -1,0 +1,874 @@
+{
+  "zabbix_export": {
+    "version": "7.0",
+    "template_groups": [
+      {
+        "uuid": "344f07b51d27414594fc74e18bd8caac",
+        "name": "Templates/Vault Guardian"
+      }
+    ],
+    "templates": [
+      {
+        "uuid": "f6493c80bf494d41b19e868b266fdbf7",
+        "template": "Vault TLS Guardian",
+        "name": "Vault TLS Guardian",
+        "groups": [
+          {
+            "name": "Templates/Vault Guardian"
+          }
+        ],
+        "items": [
+          {
+            "uuid": "6e877e1d15524a68a9e699f4644fcbc3",
+            "name": "Vault monitor report",
+            "key": "vault.guardian.json",
+            "type": "TRAP",
+            "value_type": "TEXT",
+            "delay": "0",
+            "history": "7d",
+            "trends": "0",
+            "allowed_hosts": "{$GUARDIAN.SENDER}",
+            "triggers": [
+              {
+                "uuid": "d79e7285aee2496697aeb2fdf531d4f0",
+                "name": "Vault collector missing",
+                "expression": "nodata(/Vault TLS Guardian/vault.guardian.json,35m)=1",
+                "priority": "HIGH",
+                "recovery_mode": "EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "uuid": "0849df4ad1b64ca4817427e6899b8fa1",
+            "name": "Collector timestamp",
+            "key": "vault.guardian.heartbeat",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "UNSIGNED",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.checked_at"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "0"
+              }
+            ],
+            "triggers": [
+              {
+                "uuid": "b0f359d92125434c8e86ede8ced11195",
+                "name": "Stale collector clock or replay",
+                "expression": "abs(now()-last(/Vault TLS Guardian/vault.guardian.heartbeat))>2100",
+                "priority": "HIGH",
+                "recovery_mode": "EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "uuid": "4d49b0eaf09f42e49587335dfd0f2cf9",
+            "name": "Last independent issuance check",
+            "key": "vault.guardian.verified",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "UNSIGNED",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.last_verified"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "0"
+              }
+            ],
+            "triggers": [
+              {
+                "uuid": "3bb82d4bf54c49799b5c80a92851f546",
+                "name": "Vault issuance evidence stale",
+                "expression": "abs(now()-last(/Vault TLS Guardian/vault.guardian.verified))>2100",
+                "priority": "HIGH",
+                "recovery_mode": "EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "uuid": "98f2d66303af479f9eca2601c4bf2eca",
+            "name": "Acquisition",
+            "key": "vault.guardian.acquisition",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "CHAR",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.acquisition"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "UNKNOWN"
+              }
+            ],
+            "trends": "0",
+            "triggers": [
+              {
+                "uuid": "28454fda2ef34bc887f2bd68190e9c76",
+                "name": "Vault evidence unavailable",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.acquisition)<>\"OK\"",
+                "priority": "HIGH",
+                "recovery_mode": "EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "uuid": "3922e73a9ebc4bd19e3352b1f2242d69",
+            "name": "Target identity",
+            "key": "vault.guardian.identity",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "CHAR",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.identity"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "UNKNOWN"
+              }
+            ],
+            "trends": "0",
+            "triggers": [
+              {
+                "uuid": "d3d30ab8687d40bca504ca43fd270c98",
+                "name": "Vault pod addresses unverified",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.identity)<>\"PINNED\"",
+                "priority": "HIGH",
+                "recovery_mode": "EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "uuid": "7334c61c5d5d42d59dd7e791103392ff",
+            "name": "Observed active members",
+            "key": "vault.guardian.active",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "UNSIGNED",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.active_count"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "0"
+              }
+            ],
+            "triggers": [
+              {
+                "uuid": "236214fbcb7147daac0b204b633f8278",
+                "name": "Unexpected Vault active count",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.active)<>1",
+                "priority": "HIGH",
+                "recovery_mode": "EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "uuid": "5bd1c4925008449d908820afdbd4de2d",
+            "name": "Verified revision",
+            "key": "vault.guardian.revision",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "UNSIGNED",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.revision"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "0"
+              }
+            ]
+          },
+          {
+            "uuid": "ca7290e97f314b2f96def5bb01c6204d",
+            "name": "Monitor status",
+            "key": "vault.guardian.status",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "CHAR",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.status"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "UNKNOWN"
+              }
+            ],
+            "trends": "0"
+          },
+          {
+            "uuid": "a5d8db1259c44fb5a1cdee6ee3e35e20",
+            "name": "vault-0 tls",
+            "key": "vault.guardian.tls[vault-0]",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "CHAR",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.members[0].tls"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "UNKNOWN"
+              }
+            ],
+            "trends": "0",
+            "triggers": [
+              {
+                "uuid": "cb2c9cccc4b44c0f9fc5f14d1fab2926",
+                "name": "vault-0 TLS validation failed",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.tls[vault-0])<>\"OK\"",
+                "priority": "HIGH",
+                "recovery_mode": "EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "uuid": "562244b0b80949d8b0b196c027f5ed4e",
+            "name": "vault-0 match",
+            "key": "vault.guardian.match[vault-0]",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "CHAR",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.members[0].issued_vs_served"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "UNKNOWN"
+              }
+            ],
+            "trends": "0",
+            "triggers": [
+              {
+                "uuid": "f076297c5c45425b9e34a42286c0f172",
+                "name": "vault-0 runtime certificate mismatch",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.match[vault-0])=\"MISMATCH\"",
+                "priority": "HIGH",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.match[vault-0])=\"MATCH\""
+              }
+            ]
+          },
+          {
+            "uuid": "dd83f053bc7e487a96c92cf9f594ebfa",
+            "name": "vault-0 health",
+            "key": "vault.guardian.health[vault-0]",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "CHAR",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.members[0].health"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "UNKNOWN"
+              }
+            ],
+            "trends": "0",
+            "triggers": [
+              {
+                "uuid": "8169248a965243f79a1d4c14e22faeb7",
+                "name": "vault-0 unavailable or unhealthy",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.health[vault-0])<>\"ACTIVE\" and last(/Vault TLS Guardian/vault.guardian.health[vault-0])<>\"STANDBY\"",
+                "priority": "HIGH",
+                "recovery_mode": "EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "uuid": "13dfe9bc4ff04e9994fd230d521d1753",
+            "name": "vault-0 expiry",
+            "key": "vault.guardian.expiry[vault-0]",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "UNSIGNED",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.members[0].served.not_after"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "0"
+              }
+            ],
+            "triggers": [
+              {
+                "uuid": "fa096dc68f524c5f919942fc68ac1854",
+                "name": "vault-0 expires within 30 days",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-0])>0 and last(/Vault TLS Guardian/vault.guardian.expiry[vault-0])-now()<=2592000",
+                "priority": "WARNING",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-0])>0"
+              },
+              {
+                "uuid": "eb2ef48af909480a87c4b14b34d8d113",
+                "name": "vault-0 expires within 14 days",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-0])>0 and last(/Vault TLS Guardian/vault.guardian.expiry[vault-0])-now()<=1209600",
+                "priority": "AVERAGE",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-0])>0"
+              },
+              {
+                "uuid": "02d7b0cbfd4a4b4eb65c7807506bac23",
+                "name": "vault-0 expires within 7 days",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-0])>0 and last(/Vault TLS Guardian/vault.guardian.expiry[vault-0])-now()<=604800",
+                "priority": "HIGH",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-0])>0"
+              },
+              {
+                "uuid": "e4a4b88cbfb04f2188069f2019c0f41e",
+                "name": "vault-0 expires within 24 hours",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-0])>0 and last(/Vault TLS Guardian/vault.guardian.expiry[vault-0])-now()<=86400",
+                "priority": "DISASTER",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-0])>0"
+              }
+            ]
+          },
+          {
+            "uuid": "97efc3c9a0b84dc3a30bde49388de3f0",
+            "name": "vault-1 tls",
+            "key": "vault.guardian.tls[vault-1]",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "CHAR",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.members[1].tls"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "UNKNOWN"
+              }
+            ],
+            "trends": "0",
+            "triggers": [
+              {
+                "uuid": "6ce77bdf3d2741cd912adddb09d37e3a",
+                "name": "vault-1 TLS validation failed",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.tls[vault-1])<>\"OK\"",
+                "priority": "HIGH",
+                "recovery_mode": "EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "uuid": "8e0a6e2e5a8d4ff5a11ba2d6360fa572",
+            "name": "vault-1 match",
+            "key": "vault.guardian.match[vault-1]",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "CHAR",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.members[1].issued_vs_served"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "UNKNOWN"
+              }
+            ],
+            "trends": "0",
+            "triggers": [
+              {
+                "uuid": "e2d946bfa7c5480b85fc679542823b8c",
+                "name": "vault-1 runtime certificate mismatch",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.match[vault-1])=\"MISMATCH\"",
+                "priority": "HIGH",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.match[vault-1])=\"MATCH\""
+              }
+            ]
+          },
+          {
+            "uuid": "9f51f67bac4546dbacee0a92a36eaec7",
+            "name": "vault-1 health",
+            "key": "vault.guardian.health[vault-1]",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "CHAR",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.members[1].health"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "UNKNOWN"
+              }
+            ],
+            "trends": "0",
+            "triggers": [
+              {
+                "uuid": "d945ba007b3c4270913a602b091c48f8",
+                "name": "vault-1 unavailable or unhealthy",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.health[vault-1])<>\"ACTIVE\" and last(/Vault TLS Guardian/vault.guardian.health[vault-1])<>\"STANDBY\"",
+                "priority": "HIGH",
+                "recovery_mode": "EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "uuid": "922dd56b205a4c989e99c49b6354ebcf",
+            "name": "vault-1 expiry",
+            "key": "vault.guardian.expiry[vault-1]",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "UNSIGNED",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.members[1].served.not_after"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "0"
+              }
+            ],
+            "triggers": [
+              {
+                "uuid": "a95926f62b914db59d1ed492b3076330",
+                "name": "vault-1 expires within 30 days",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-1])>0 and last(/Vault TLS Guardian/vault.guardian.expiry[vault-1])-now()<=2592000",
+                "priority": "WARNING",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-1])>0"
+              },
+              {
+                "uuid": "f6cb79750a654a558402bd8991412250",
+                "name": "vault-1 expires within 14 days",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-1])>0 and last(/Vault TLS Guardian/vault.guardian.expiry[vault-1])-now()<=1209600",
+                "priority": "AVERAGE",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-1])>0"
+              },
+              {
+                "uuid": "2298e1728ec043fc877fb62a67824bb0",
+                "name": "vault-1 expires within 7 days",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-1])>0 and last(/Vault TLS Guardian/vault.guardian.expiry[vault-1])-now()<=604800",
+                "priority": "HIGH",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-1])>0"
+              },
+              {
+                "uuid": "5f84a2ea8bd046ada5db031358d84b35",
+                "name": "vault-1 expires within 24 hours",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-1])>0 and last(/Vault TLS Guardian/vault.guardian.expiry[vault-1])-now()<=86400",
+                "priority": "DISASTER",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-1])>0"
+              }
+            ]
+          },
+          {
+            "uuid": "548c678749674bf193f37cf7f166d6b6",
+            "name": "vault-2 tls",
+            "key": "vault.guardian.tls[vault-2]",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "CHAR",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.members[2].tls"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "UNKNOWN"
+              }
+            ],
+            "trends": "0",
+            "triggers": [
+              {
+                "uuid": "9ea1b05ec7c041469acfad572d86fb68",
+                "name": "vault-2 TLS validation failed",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.tls[vault-2])<>\"OK\"",
+                "priority": "HIGH",
+                "recovery_mode": "EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "uuid": "1bcc06dcf4be4732ba603a1ad114d738",
+            "name": "vault-2 match",
+            "key": "vault.guardian.match[vault-2]",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "CHAR",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.members[2].issued_vs_served"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "UNKNOWN"
+              }
+            ],
+            "trends": "0",
+            "triggers": [
+              {
+                "uuid": "53f96e24bf7a4b79a440da1001858dd7",
+                "name": "vault-2 runtime certificate mismatch",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.match[vault-2])=\"MISMATCH\"",
+                "priority": "HIGH",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.match[vault-2])=\"MATCH\""
+              }
+            ]
+          },
+          {
+            "uuid": "79c04cde35f843a5a3459ddc8a28f8ac",
+            "name": "vault-2 health",
+            "key": "vault.guardian.health[vault-2]",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "CHAR",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.members[2].health"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "UNKNOWN"
+              }
+            ],
+            "trends": "0",
+            "triggers": [
+              {
+                "uuid": "318bb51517994ddfb83d962455b0ebed",
+                "name": "vault-2 unavailable or unhealthy",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.health[vault-2])<>\"ACTIVE\" and last(/Vault TLS Guardian/vault.guardian.health[vault-2])<>\"STANDBY\"",
+                "priority": "HIGH",
+                "recovery_mode": "EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "uuid": "f5d3ea83780344a683cc50b80b5b54d0",
+            "name": "vault-2 expiry",
+            "key": "vault.guardian.expiry[vault-2]",
+            "type": "DEPENDENT",
+            "delay": "0",
+            "history": "7d",
+            "value_type": "UNSIGNED",
+            "master_item": {
+              "key": "vault.guardian.json"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.members[2].served.not_after"
+                ],
+                "error_handler": "CUSTOM_VALUE",
+                "error_handler_params": "0"
+              }
+            ],
+            "triggers": [
+              {
+                "uuid": "b79d33d686fa409ca0057fe0d083f709",
+                "name": "vault-2 expires within 30 days",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-2])>0 and last(/Vault TLS Guardian/vault.guardian.expiry[vault-2])-now()<=2592000",
+                "priority": "WARNING",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-2])>0"
+              },
+              {
+                "uuid": "db9371ea1d8a4a13ac5bcfb5617d3c2f",
+                "name": "vault-2 expires within 14 days",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-2])>0 and last(/Vault TLS Guardian/vault.guardian.expiry[vault-2])-now()<=1209600",
+                "priority": "AVERAGE",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-2])>0"
+              },
+              {
+                "uuid": "e412a8b420684e6baaf7494eca413d2a",
+                "name": "vault-2 expires within 7 days",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-2])>0 and last(/Vault TLS Guardian/vault.guardian.expiry[vault-2])-now()<=604800",
+                "priority": "HIGH",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-2])>0"
+              },
+              {
+                "uuid": "f02d150f70d548e7bc9faf241df13e00",
+                "name": "vault-2 expires within 24 hours",
+                "expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-2])>0 and last(/Vault TLS Guardian/vault.guardian.expiry[vault-2])-now()<=86400",
+                "priority": "DISASTER",
+                "recovery_mode": "RECOVERY_EXPRESSION",
+                "tags": [
+                  {
+                    "tag": "service",
+                    "value": "vault-tls"
+                  }
+                ],
+                "recovery_expression": "last(/Vault TLS Guardian/vault.guardian.expiry[vault-2])>0"
+              }
+            ]
+          }
+        ],
+        "macros": [
+          {
+            "macro": "{$GUARDIAN.SENDER}",
+            "value": "127.0.0.1"
+          }
+        ]
+      }
+    ]
+  }
+}

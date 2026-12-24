@@ -26,8 +26,8 @@ The public trust anchor is `ca.crt` in
 2. Verify cluster and issuer health before starting.
 3. Never edit `tls.crt` or `tls.key` and never delete a TLS Secret to force
    issuance.
-4. Confirm that the Secret serial changes. `Ready=True` may remain visible
-   while issuance is in progress.
+4. Compare approved issuance revisions and SHA-256 leaf fingerprints.
+   `Ready=True` may remain visible during issuance.
 5. Verify the new chain before reloading a workload.
 6. For Vault, reload standbys first and the active member last. Do not restart
    manually unsealed Vault pods merely to load a certificate.
@@ -51,12 +51,12 @@ is failed or pending, and the required issuer reports `Ready=True`.
 Confirm authorization for the target namespace:
 
 ```bash
-namespace=monitoring
-secret=grafana-tls
+namespace=vault
 
 kubectl auth can-i update certificates/status.cert-manager.io \
   -n "$namespace"
-kubectl auth can-i get secret/"$secret" -n "$namespace"
+kubectl auth can-i get certificates.cert-manager.io -n "$namespace"
+kubectl auth can-i get certificaterequests.cert-manager.io -n "$namespace"
 ```
 
 Install `cmctl` using the official cert-manager instructions and verify its
@@ -81,7 +81,6 @@ path:
 
 ```bash
 /tmp/cmctl-v2.5.0 version --client
-/tmp/cmctl-v2.5.0 renew grafana-tls -n monitoring
 ```
 
 Files under `/tmp` are temporary and may disappear after a reboot or system
@@ -102,165 +101,104 @@ The expected permanent path is `/usr/local/bin/cmctl`. A permanent installation
 does not grant Kubernetes access by itself; `cmctl` uses the current kubeconfig
 and the caller's Kubernetes RBAC permissions.
 
-## Renew one service Certificate
+## Verify public issuance and authorize exceptional renewal
 
-Set the target explicitly:
-
-```bash
-namespace=monitoring
-certificate=grafana-tls
-secret=grafana-tls
-```
-
-Record the old public serial without displaying the Secret or private key:
+Use a separate operator workstation and an approved public CA bundle.
+Do not derive the trust anchor from the object under examination. The guardian
+[automatic collector](../tools/vault-tls-guardian/integration/README.md)
+reads the API directly. The following manual diagnostic targets
+the Vault Certificate and assumes Bash, jq and the observed numbered
+CertificateRequest names. Stop if naming, issuer or ownership differs.
 
 ```bash
-old_serial="$({
-  kubectl get secret "$secret" -n "$namespace" \
-    -o jsonpath='{.data.tls\.crt}' |
-    base64 --decode
-} | openssl x509 -noout -serial)"
-
-printf 'Old %s\n' "$old_serial"
-```
-
-Trigger supported manual renewal:
-
-```bash
-cmctl renew "$certificate" -n "$namespace"
-```
-
-Wait for a different serial, then confirm cert-manager readiness:
-
-```bash
-for attempt in $(seq 1 24); do
-  new_serial="$({
-    kubectl get secret "$secret" -n "$namespace" \
-      -o jsonpath='{.data.tls\.crt}' |
-      base64 --decode
-  } | openssl x509 -noout -serial 2>/dev/null || true)"
-
-  if [[ -n "$new_serial" && "$new_serial" != "$old_serial" ]]; then
-    break
-  fi
-  sleep 5
-done
-
-test "$new_serial" != "$old_serial"
-kubectl wait certificate/"$certificate" -n "$namespace" \
-  --for=condition=Ready --timeout=120s
-```
-
-## Verify the new chain
-
-Extract public certificates only:
-
-```bash
+set -euo pipefail
+umask 077
+namespace=vault
+certificate=vault-server
+: "${CA_FILE:?Set the path to the independently approved CA bundle}"
 review_dir="$(mktemp -d)"
-chmod 700 "$review_dir"
-
-kubectl get secret k8s-internal-root-ca-secret -n cert-manager \
-  -o jsonpath='{.data.ca\.crt}' |
-  base64 --decode >"$review_dir/root-ca.crt"
-kubectl get secret "$secret" -n "$namespace" \
-  -o jsonpath='{.data.tls\.crt}' |
-  base64 --decode >"$review_dir/service.crt"
-
-openssl verify -CAfile "$review_dir/root-ca.crt" \
-  "$review_dir/service.crt"
-openssl x509 -in "$review_dir/service.crt" \
-  -noout -subject -issuer -serial -dates -fingerprint -sha256
-rm -rf "$review_dir"
+cert="$(kubectl --request-timeout=10s -n "$namespace" get certificate "$certificate" -o json)"
+revision="$(jq -er '
+  select(.spec.issuerRef.kind=="ClusterIssuer" and .spec.issuerRef.name=="k8s-internal-ca")
+  | select(any(.status.conditions[]?; .type=="Ready" and .status=="True"))
+  | .status.revision | select(type=="number" and .>0)' <<<"$cert")"
+uid="$(jq -er '.metadata.uid' <<<"$cert")"
+kubectl --request-timeout=10s -n "$namespace" get certificaterequest "$certificate-$revision" -o json |
+  jq -er --arg uid "$uid" --arg rev "$revision" '
+    select(any(.metadata.ownerReferences[]?; .uid==$uid and .kind=="Certificate" and .controller==true))
+    | select(.metadata.annotations["cert-manager.io/certificate-revision"]==$rev)
+    | select(.spec.issuerRef.kind=="ClusterIssuer" and .spec.issuerRef.name=="k8s-internal-ca")
+    | select(any(.status.conditions[]?; .type=="Approved" and .status=="True"))
+    | select(any(.status.conditions[]?; .type=="Ready" and .status=="True"))
+    | select(all(.status.conditions[]?; .type!="Denied" or .status!="True"))
+    | .status.certificate | select(length>0)' |
+  base64 --decode > "$review_dir/issued.pem"
+openssl x509 -in "$review_dir/issued.pem" -noout -issuer -serial -dates -fingerprint -sha256
 ```
 
-Expected result: `service.crt: OK`.
+Record the UTC timestamp, revision and fingerprint. A stale runtime listener
+after successful issuance does not warrant another renewal. If issuance
+itself needs correction, obtain separate change approval before running
+`cmctl renew "$certificate" -n "$namespace"`. Allow up to ten minutes for
+issuance and projection. Recheck the public evidence after issuance in a
+fresh directory. Require an increased revision and changed leaf for a
+requested renewal. Escalate if the expected revision never arrives.
 
-Verify a resolvable HTTPS endpoint presents a hostname-valid chain:
+For another service, verify its own issuer and ownership, then check its
+actual HTTPS endpoint with its approved CA and hostname. For example:
 
 ```bash
-hostname=grafana.k8s.tss.local
-ca_file="$(mktemp)"
-kubectl get secret k8s-internal-root-ca-secret -n cert-manager \
-  -o jsonpath='{.data.ca\.crt}' | base64 --decode >"$ca_file"
-
-openssl s_client \
-  -connect "$hostname:443" \
-  -servername "$hostname" \
-  -verify_hostname "$hostname" \
-  -CAfile "$ca_file" \
-  -verify_return_error </dev/null
-rm -f "$ca_file"
+timeout 10s openssl s_client -connect "${hostname}:443" \
+  -servername "$hostname" -verify_hostname "$hostname" \
+  -CAfile "$CA_FILE" -verify_return_error </dev/null
 ```
 
 ## Workload reload behavior
 
-Traefik watches referenced TLS Secrets, so certificates for the current Argo
-CD, GitLab, Headlamp, Longhorn, MinIO, Alertmanager, Grafana, Prometheus, and
-Traefik dashboard routes normally become active without restarting the
-application. Verify the endpoint before considering a restart.
-
-Vault terminates TLS itself and retains the loaded certificate in memory.
-Kubernetes may project the renewed Secret into the pod while Vault continues
-serving the old certificate.
+Traefik watches TLS Secrets for routes where it terminates TLS. Verify the
+live route after renewal. The Vault route uses TLS passthrough. Vault can
+continue serving the previous leaf after Kubernetes projects new files.
 
 ### Vault reload procedure
 
-Confirm all members are unsealed and identify the active member:
-
-```bash
-for pod in vault-0 vault-1 vault-2; do
-  echo "$pod"
-  kubectl exec -n vault "$pod" -- sh -c \
-    'VAULT_ADDR=https://127.0.0.1:8200 vault status -tls-skip-verify -format=json' |
-    jq '{sealed,is_self,leader_address}'
-done
-```
-
-Confirm every pod has received the new public certificate:
-
-```bash
-for pod in vault-0 vault-1 vault-2; do
-  printf '%s: ' "$pod"
-  kubectl exec -n vault "$pod" -- \
-    cat /vault/userconfig/vault-server-tls/tls.crt |
-    openssl x509 -noout -serial
-done
-```
-
-Find the Vault process; do not assume that its PID is permanent:
-
-```bash
-kubectl exec -n vault vault-1 -- ps -eo pid,ppid,comm,args
-```
-
-Send `SIGHUP` to the actual `vault server` process, standbys first and the
-active member last:
-
-```bash
-reload_vault_tls() {
-  local pod="$1"
-  local vault_pid
-
-  vault_pid="$(kubectl exec -n vault "$pod" -- sh -c \
-    "ps -eo pid,comm | awk '\$2 == \"vault\" { print \$1; exit }'")"
-  test -n "$vault_pid"
-  kubectl exec -n vault "$pod" -- kill -HUP "$vault_pid"
-}
-
-reload_vault_tls vault-1
-reload_vault_tls vault-2
-reload_vault_tls vault-0
-```
-
-After each signal, verify that the pod did not restart, remains unsealed, and
-serves the new serial. Stop before signaling the next member if a check fails.
-
-```bash
-kubectl get pods -n vault
-kubectl get vaultconnection default \
-  -n vault-secrets-operator-system \
-  -o jsonpath='{.status.valid}{"\n"}'
-```
+1. From an approved host with member DNS resolution, use the
+   [monitor-only utility](../tools/vault-tls-guardian/README.md) with
+   `-ca "$CA_FILE" -issued "$review_dir/issued.pem"`. Record each member's
+   fingerprint, expiry, role, pod UID and restart count. Evaluate the JSON
+   even on exit 1. Check the external route separately using
+   `hostname=vault.k8s.tss.local` and the verified HTTPS check above.
+2. A mismatch identifies a stale listener candidate. Allow bounded
+   projection time. Require a separately approved local check of the
+   mounted leaf, chain and matching key without exporting private material.
+   The guardian reports both local checks as `UNKNOWN` and cannot authorize a reload.
+3. Stop on expired or untrusted TLS, uncertain identity, incomplete
+   projection, changed issuer, sealed members, unstable API, leadership
+   changes or degraded Raft. Escalate expired listeners through an
+   independently authenticated emergency path. Never bypass verification.
+4. For a separately approved manual intervention, require verified backups,
+   three healthy voters, one active member and two unsealed standbys.
+   Confirm roles from fresh direct health checks before every action.
+   Acquire the maintenance lock. An authorized operator may send one
+   SIGHUP to the uniquely identified Vault server process of a stale
+   standby using the approved administrative procedure. Verify pod UID,
+   process identity and certificate generation immediately beforehand.
+   Process the remaining stale standby next and the active member last.
+   Skip matching listeners. Never assume ordinal order or signal a guessed PID.
+5. After each signal, allow up to 60 seconds for fresh verified connections
+   to show the expected leaf. Verify unchanged UID, process and restart
+   count, health, one active, all Raft voters and service availability.
+   Stop on failure or ambiguous delivery. Never blindly repeat a signal.
+   Release the maintenance lock when the intervention ends.
+6. Check VaultConnection validity, VSO reconciliation errors and fresh
+   successful sync evidence over two five-minute refresh cycles. A valid
+   connection or existing secret MAC alone cannot prove freshness.
+   Record incomplete evidence as partial recovery.
+7. Roll back monitoring by disabling the external check and reverting its
+   release. A signal cannot be undone by reverting Git. On partial reload
+   stop, preserve healthy members and escalate to the incident lead for
+   validated certificate replacement. Never restart or automatically
+   unseal Shamir members. Keep the three-of-five custodian procedure
+   separate. Do not change Raft membership.
 
 ## Separate application trust domains
 
