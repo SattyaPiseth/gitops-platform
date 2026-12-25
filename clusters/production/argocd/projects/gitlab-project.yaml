@@ -54,6 +54,11 @@ spec:
         kind: ConfigMap
         name: cnpg-default-monitoring
 
+      # Preserve backup records outside Argo CD management.
+      - group: postgresql.cnpg.io
+        kind: Backup
+        name: "gitlab-postgresql-[0-9]*"
+
       # Generated and rotated by the GitLab shared-secrets chart hook.
       - group: ""
         kind: Secret
